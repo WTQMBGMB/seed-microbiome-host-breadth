@@ -410,6 +410,31 @@ shp <- st_read(file.path(DATA_DIR, "gis", "ne_110m_admin_0_countries",
                          "ne_110m_admin_0_countries.shp"), quiet = TRUE)
 shp <- shp[shp$NAME != "Antarctica", c("NAME", "geometry")]
 
+# Taiwan and the China-claimed sector of the eastern Himalaya (South Tibet)
+# must belong to China. Natural Earth keeps Taiwan as a separate feature and
+# assigns South Tibet to India, so China is rebased on the Chinese standard
+# national boundary (DataV GeoAtlas 100000_full); every other country is
+# clipped against that boundary so shared borders stay gap-free, and the
+# South China Sea dash line is drawn separately.
+# 台湾与藏南归属中国：Natural Earth 把台湾单列、把藏南划给印度。这里以中国
+# 标准国界（DataV GeoAtlas 100000_full）替换中国面，并用它裁切其他国家，
+# 保证边界无缝；南海断续线单独绘制。
+cn_std <- st_read(file.path(DATA_DIR, "gis", "ne_110m_admin_0_countries",
+                            "china_standard_boundary.geojson"), quiet = TRUE)
+cn_poly <- st_union(cn_std$geometry[cn_std$layer == "mainland"])
+cn_dash <- cn_std[cn_std$layer == "nine_dash", ]
+old_s2 <- suppressMessages(sf_use_s2(FALSE))
+geo <- st_geometry(shp)
+i_cn <- which(shp$NAME == "China")
+i_tw <- which(shp$NAME == "Taiwan")
+for (i in setdiff(seq_len(nrow(shp)), c(i_cn, i_tw))) {
+  geo[i] <- st_make_valid(st_difference(geo[i], cn_poly))
+}
+geo[i_cn] <- st_make_valid(st_union(c(cn_poly, shp$geometry[i_tw])))
+st_geometry(shp) <- geo
+shp <- shp[-i_tw, ]
+suppressMessages(sf_use_s2(old_s2))
+
 map <- left_join(shp, cc, by = c("NAME" = "Country"))
 map$total[is.na(map$total)] <- 0
 cat("metadata countries matched to Natural Earth:",
@@ -441,6 +466,7 @@ lab_df$label <- paste0(lab_df$NAME, " (", lab_df$total, ")")
 
 p <- ggplot(map) +
   geom_sf(aes(fill = total), colour = "white", linewidth = 0.12) +
+  geom_sf(data = cn_dash, fill = NA, colour = "grey30", linewidth = 0.15) +
   geom_segment(data = lab_df, aes(x = X, y = Y, xend = lab_x, yend = lab_y),
                inherit.aes = FALSE, linewidth = 0.18, colour = "grey35") +
   geom_text(data = lab_df[lab_df$hj == 1, ],

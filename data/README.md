@@ -1,8 +1,9 @@
 # Data / 输入数据
 
-Download the inputs from Zenodo by running `python scripts/tools/download_data.py`
-from the repository root. The archive restores `data/` and `server_result/`.
-/ 在仓库根目录运行下载脚本，解压恢复输入数据和服务器存档。
+This directory (about 3.1 GB) is not tracked by Git. Download `seed_meta_v2_data.tar.gz` from
+the archived release (Zenodo/OSF), verify its SHA256 against
+`manifests/data_download.tsv`, and extract it here. The extraction recreates the
+tree below. / 本目录不入 Git；从 Zenodo/OSF 下载压缩包，核对 SHA256 后解压到此处。
 
 ## Layout / 目录
 
@@ -16,7 +17,7 @@ data/
 ├─ function_prediction/             BugBase, FAPROTAX2, metaTraits, PICRUSt2 KO
 ├─ db/                              KO level and PGPG annotation tables
 ├─ plant_tree/                      TimeTree export and derived host trees
-├─ gis/                             Natural Earth 1:110m boundaries
+├─ gis/                             Natural Earth 1:110m boundaries + Chinese standard national boundary (Ch1 world map)
 ├─ manual/                          fixed phylum colour map
 └─ precomputed/                     alpha-diversity caches, integrated trait table
 ```
