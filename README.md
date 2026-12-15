@@ -9,7 +9,7 @@ The manuscript figures include separately assembled panels and iTOL exports.
 本仓库从 filtered ASV 表、metadata、功能预测结果与服务器存档出发，重建 v2
 下游分析。默认运行生成下游分析图表，使用归档的服务器运算结果。稿件主图包含单独拼版与 iTOL 导出。
 
-Companion processed dataset (version 2.0.0): https://doi.org/10.5281/zenodo.24523342
+Companion processed dataset (version 2.0.2): pending publication.
 
 ## 1. Quick start / 快速开始
 
@@ -73,8 +73,8 @@ missing the run stops and points to `scripts/server/`.
   and null model.
 - Ch4: microbial tree, λ/K and Fritz–Purvis D statistics, build logs, iTOL
   annotation for Fig4A.
-- Ch1: `host_overview_tree.pdf` (Fig1C), a manual/iTOL export with no generating
-  code; it is provided as an asset and flagged in `server_result/MANIFEST.tsv`.
+- Ch1: `host_overview_tree.pdf` (Fig1C), a saved 112-genus overview tree. The analysis plot is generated in Chapter 1
+  and the archived copy is provided as an asset and flagged in `server_result/MANIFEST.tsv`.
 
 Local recomputation is opt-in only:
 
@@ -159,3 +159,20 @@ the chapter Rmd files and unchanged from the analysed pipeline. See
 - 代码不含绝对路径，均从仓库根目录或 `SEED_PROJECT_ROOT` 解析。
 - 图件同时输出可编辑 PDF 与 JPG，并通过 `embed_fig()` 内嵌到渲染后的 HTML；
   分面字母在稿件排版阶段添加。
+
+## Host taxonomy and phylogenetic analyses (v2.0.2)
+
+The 18 source columns are retained. The corrected species column identifies 174 analytical host taxa. R/common.R derives Host_species for reporting 171 species, grouping four Brassica oleracea varieties. See data/metadata/host_taxonomy_corrections.tsv for the record-level changes. TimeTree keys may be proxies. The original species_all.nwk is retained. Figure 1C uses the frozen representative list in data/plant_tree/genus_representatives.tsv.
+
+To rebuild the host and mapped-bin analyses from the project root after preprocessing and Chapter 1, use R 4.5.2 with parallelDist installed.
+
+~~~r
+rmarkdown::render("Ch3_phylogeny.Rmd",output_dir="result/html",
+                  params=list(force_recompute=TRUE,rebuild_asv=TRUE))
+~~~
+
+The default render validates the mapped-bin input fingerprint before using archived results. Rebuilds read the full merged count matrix, use the original SILVA tree for selected bins, and retain singleton strata during permutation. The bootstrap resamples sample indices. For Figure S6A use p_structured for the stars and p for the conventional Mantel test. The scripts/server directory documents historical server workflows. Use the chapter above for the revised analysis.
+
+## Offline setup
+
+If the data archive is already available locally, compare its SHA-256 with the manifest, then extract it from the repository root using `tar -xzf seed-microbiome-inputs-v2.0.2.tar.gz`. The extracted data and server_result directories should sit beside 00_run_all.R.

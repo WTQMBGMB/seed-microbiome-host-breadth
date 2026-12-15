@@ -71,8 +71,19 @@ for (f in c("plant_species_tree_all.nwk", "plant_species_tree_v4.nwk",
             "plant_species_tree_v5_v7.nwk", "plant_species_tree_its1.nwk",
             "plant_Genus_tree_all.nwk")) {
   tr <- ape::read.tree(host_tree_path(f))
+  stopifnot(!anyDuplicated(tr$tip.label))
   cat(sprintf("%-28s %5d tips\n", f, length(tr$tip.label)))
 }
+```
+
+```{r host-taxonomy-check}
+library(data.table)
+hosts <- read_all_meta()
+stopifnot(nrow(hosts)==6349L, length(unique(hosts$Host_species))==171L,
+          length(unique(hosts$species))==174L, length(unique(hosts$Genus))==122L,
+          setequal(hosts$species,ape::read.tree(host_tree_path("plant_species_tree_all.nwk"))$tip.label),
+          all(hosts[,data.table::uniqueN(Family),by=Genus]$V1==1L),
+          all(hosts[,data.table::uniqueN(Order),by=Family]$V1==1L))
 ```
 
 ## 4. Alpha and beta caches / α、β 缓存

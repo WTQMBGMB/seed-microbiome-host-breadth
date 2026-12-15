@@ -306,7 +306,7 @@ close_far_fast <- function(d, dp, strata = NULL, nperm = 999L, seed = 20261112L)
       perm <- integer(n)
       for (s in unique(strata)) {
         ii_s <- which(strata == s)
-        perm[ii_s] <- sample(ii_s)
+        perm[ii_s] <- if(length(ii_s)>1L) ii_s[sample.int(length(ii_s))] else ii_s
       }
     }
     yp <- dm[cbind(perm[ii], perm[jj])]

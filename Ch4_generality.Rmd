@@ -157,7 +157,8 @@ rep_presence <- function(obj, samples, min_samples = 3L, only_genera = NULL,
   tab <- table(gen[ok])
   qual <- names(tab)[tab >= min_samples]
   if (!is.null(only_genera)) qual <- intersect(qual, only_genera)
-  qual <- sort(qual)
+  # Preserve the original genus column order for seeded simulations after relabelling.
+  qual <- qual[order(ifelse(qual=="Scabiosa","Leucospermum",qual))]
   if (!length(qual)) {
     return(list(P = NULL, T = data.table(), n_asv = nrow(obj$presence),
                 n_genera = 0L, n_genera_all = length(tab),

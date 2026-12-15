@@ -247,7 +247,7 @@ mantel_fast <- function(dx, dy, nperm = 999L, strata = NULL, seed = 20261111L,
       perm <- integer(n)
       for (s in unique(strata)) {
         ii <- which(strata == s)
-        perm[ii] <- sample(ii)
+        perm[ii] <- if(length(ii)>1L) ii[sample.int(length(ii))] else ii
       }
     }
     yp <- ym[cbind(perm[i], perm[j])]
@@ -307,7 +307,7 @@ correlogram_fast <- function(dist_list, dp, nbin = 10L, nperm = 999L,
         perm <- integer(n)
         for (s in unique(strata)) {
           ii <- which(strata == s)
-          perm[ii] <- sample(ii)
+          perm[ii] <- if(length(ii)>1L) ii[sample.int(length(ii))] else ii
         }
       }
       yp <- dm[cbind(perm[i], perm[j])]

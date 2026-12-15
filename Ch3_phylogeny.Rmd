@@ -34,8 +34,8 @@ ensure_v2_dirs()
 CHAPTER <- "ch3_phylogeny"
 FORCE <- isTRUE(params$force_recompute)
 # Mapped-bin ASV analysis is CPU-heavy; server backend tables are reused by
-# default and params$rebuild_asv = TRUE recomputes them from the cache.
-# ASV 分析耗时；默认复用服务器后端表，rebuild_asv = TRUE 时从缓存重算。
+# default and params$rebuild_asv = TRUE recomputes them from the merged counts.
+# ASV 分析耗时；默认复用服务器后端表，rebuild_asv = TRUE 时从合并计数重算。
 REBUILD_ASV <- isTRUE(params$rebuild_asv)
 progress <- make_progress(CHAPTER)
 # Chapter 3 keeps its original figure stems (not Fig_<n>_); use the shared
@@ -92,6 +92,7 @@ load_region_data <- function(region, verbose = TRUE) {
   sp_meta <- unique(meta$species[!is.na(meta$species) & meta$species != ""])
   dropped <- setdiff(tree$tip.label, sp_meta)
   if (length(dropped)) tree <- ape::drop.tip(tree, dropped)
+  stopifnot(setequal(tree$tip.label, sp_meta), !anyDuplicated(tree$tip.label))
   if (verbose) {
     cat(sprintf("%s: %d samples x %d ASVs; tree tips %d (dropped %d); region %s\n",
                 region, nrow(otu), ncol(otu), length(tree$tip.label),
@@ -200,8 +201,8 @@ mantel_mrm_analysis <- function(data, bray_dist = NULL) {
 ## 1.1 Unified host Order colours / 统一宿主目配色
 
 The Order palette is the Chapter 1 host-tree mapping
-(`result/ch1_dataset/tree/host_order_colors.tsv`). Two Orders that occur in
-the region tables but are absent from the host tree (Proteales, Malpighiales)
+(`result/ch1_dataset/tree/host_order_colors.tsv`). Orders that occur in
+the region tables but are absent from the host tree (e.g. Malpighiales)
 receive the next `PAL_MULTI` colours, as in Chapter 2.
 
 ```{r order-colours}
@@ -419,7 +420,7 @@ SEED <- 123L
 IDX_LABEL <- c(Shannon = "Shannon", Observed = "Observed (log10)")
 KGD <- c(v4 = "Bacteria", v5_v7 = "Bacteria", its1 = "Fungi")
 RLAB <- c(v4 = "16S V4", v5_v7 = "16S V5-V7", its1 = "ITS1")
-CACHE_TAG <- "obs_log10_v1"
+CACHE_TAG <- "obs_log10_v2_taxonomy_indexed"
 
 boot_dat <- setNames(lapply(REG3, function(reg) {
   d <- dat[[reg]]
@@ -429,11 +430,12 @@ boot_dat <- setNames(lapply(REG3, function(reg) {
   list(tree = d$tree, alpha = ad)
 }), REG3)
 
+boot_env <- new.env()
 boot_lambda <- function(splits, tree, B, seed, log10_trait = FALSE) {
   n_tip <- Ntip(tree)
   boot_one <- function(b, splits, tree, n_tip, seed, log10_trait) {
     set.seed(seed + b)
-    m <- vapply(splits, function(x) mean(sample(x, length(x), replace = TRUE)),
+    m <- vapply(splits, function(x) mean(x[sample.int(length(x), length(x), replace = TRUE)]),
                 numeric(1), USE.NAMES = TRUE)
     if (log10_trait) m <- log10(m)
     tr <- setNames(m[tree$tip.label], tree$tip.label)
@@ -444,10 +446,13 @@ boot_lambda <- function(splits, tree, B, seed, log10_trait = FALSE) {
     tryCatch(phytools::phylosig(tt, tr[tt$tip.label], method = "lambda")$lambda,
              error = function(e) NA_real_)
   }
-  nc <- max(1L, min(parallel::detectCores() - 2, 8))
+  if (is.null(boot_env$cl)) {
+  nc <- max(1L, min(parallel::detectCores() - 2, SEED_NCORE, 8))
   cl <- parallel::makeCluster(nc)
-  on.exit(parallel::stopCluster(cl))
+  boot_env$cl <- cl
   parallel::clusterEvalQ(cl, { library(ape); library(phytools); NULL })
+  }
+  cl <- boot_env$cl
   tryCatch(
     as.numeric(parallel::parSapply(cl, seq_len(B), boot_one,
                                    splits = splits, tree = tree,
@@ -513,6 +518,7 @@ for (reg in REG3) {
       stringsAsFactors = FALSE)
   }
 }
+if (!is.null(boot_env$cl)) parallel::stopCluster(boot_env$cl)
 attr(boot_samples, "cache_tag") <- CACHE_TAG
 saveRDS(boot_samples, CACHE)
 
@@ -597,9 +603,9 @@ PERM_CACHE <- file.path(rds_dir(CHAPTER), "phylo_confound.rds")
 B_PERM <- 999L
 IDX_LAB <- c(Shannon = "Shannon", Observed = "Observed (log10)")
 
-if (!file.exists(PERM_CACHE) || FORCE) {
+if (!file.exists(PERM_CACHE) || FORCE || !identical(readRDS(PERM_CACHE)$version,CACHE_TAG)) {
   set.seed(20261106)
-  N_CORES <- max(1L, min(parallel::detectCores() - 2L, 32L))
+  N_CORES <- max(1L, min(parallel::detectCores() - 2L, SEED_NCORE, 10L))
   CL <- parallel::makeCluster(N_CORES)
   parallel::clusterEvalQ(CL, {
     suppressPackageStartupMessages({ library(data.table); library(ape); library(phytools) })
@@ -757,7 +763,7 @@ if (!file.exists(PERM_CACHE) || FORCE) {
   beta_tab  <- rbindlist(all_beta, fill = TRUE)
   saveRDS(list(alpha_tab = alpha_tab, beta_tab = beta_tab,
                alpha_nulls = all_alpha_nulls, beta_nulls = all_beta_nulls,
-               nulls_data = nulls_data), PERM_CACHE)
+               nulls_data = nulls_data, version = CACHE_TAG), PERM_CACHE)
 } else {
   cat("loaded permutation cache:", PERM_CACHE, "\n")
 }
@@ -939,7 +945,7 @@ patristic distance with Mantel / MRM, and compared with a source- and
 prevalence-stratified null (999 permutations).
 
 > Backend outputs are reused by default (`params$rebuild_asv = FALSE`); the
-> complete analysis code is kept below and can be re-run from the cache.
+> complete analysis code is kept below and can be re-run from the merged counts.
 
 ## 6.1 Reference tree and mapped-bin cache / 参考树与 mapped-bin 缓存
 
@@ -947,6 +953,11 @@ prevalence-stratified null (999 permutations).
 ASV_ROOT  <- server_path("ch3", "asv_host_phylo")
 ASV_TAB   <- file.path(ASV_ROOT, "result_table/cross_region")
 ASV_PAPER <- file.path(ASV_ROOT, "paper_main")
+asv_hash <- unname(tools::md5sum(c(file.path(DATA_DIR,c("metadata/metadata_16S.txt",
+  "filtered_merge/16S/Merged_16S_table_filtered.txt","filtered_merge/16S/Merged_16S_Silva_filtered.fa")),
+  file.path(tree_dir(CHAPTER),"asv_ref_silva.nwk"))))
+asv_hash <- c(asv_hash,"mapped-v2.0.2-indexed")
+stopifnot(!anyNA(asv_hash))
 if (!REBUILD_ASV) {
   need <- c(file.path(ASV_TAB, c(
             "track1_16s_mantel.tsv", "track1_16s_mrm.tsv",
@@ -970,8 +981,8 @@ cat("reference tree tips:", length(ape::read.tree(ASV_TREE)$tip.label), "\n")
 ```
 
 The reference tree is a pre-built SILVA 138.2 all-ASV tree (22,845 tips,
-identical to the mapped-bin row set); it is supplied under `server_result/ch3/`
-and rebuilt only with `params$rebuild_asv = TRUE`. The build recipe is in
+covering all selected bins); it is supplied under `server_result/ch3/`
+and reused even with `params$rebuild_asv = TRUE`. The build recipe is in
 `scripts/server/asv_host_phylo/`.
 参考树由服务器预建，随 `server_result/ch3/` 提供；构建脚本见 `scripts/server/`。
 
@@ -1089,6 +1100,7 @@ if (REBUILD_ASV) {
                      numeric(1))
       if (any(!is.finite(cors)) || max(cors) > 0.995) next
       used <- c(used, nm); base_v[[nm]] <- v
+      assign(nm, extra[[nm]], envir=environment())
     }
     form <- as.formula(paste("d ~", paste(c("dp", "dpv", "dab", used),
                                           collapse = " + ")))
@@ -1109,14 +1121,15 @@ if (REBUILD_ASV) {
       if (is.null(strata)) perm <- sample.int(n) else {
         perm <- integer(n)
         for (s in unique(strata)) {
-          ii <- which(strata == s); perm[ii] <- sample(ii)
+          ii <- which(strata == s); perm[ii] <- if(length(ii)>1L) ii[sample.int(length(ii))] else ii
         }
       }
+      stopifnot(!anyDuplicated(perm), all(perm>0L), is.null(strata) || all(strata[perm]==strata))
       null[b] <- cor(x, ym[cbind(perm[i], perm[j])])
     }
     p <- (1 + sum(null >= obs)) / (nperm + 1)
     mu <- mean(null); sdv <- sd(null)
-    list(r = obs, p = p, p_greater = p, null_mean = mu, null_sd = sdv,
+    list(n_pairs = length(x), r = obs, p = p, p_greater = p, null_mean = mu, null_sd = sdv,
          SES = if (is.finite(sdv) && sdv > 0) (obs - mu) / sdv else NA_real_,
          null = null)
   }
@@ -1139,13 +1152,14 @@ if (REBUILD_ASV) {
       if (is.null(strata)) perm <- sample.int(n) else {
         perm <- integer(n)
         for (s in unique(strata)) {
-          ii_s <- which(strata == s); perm[ii_s] <- sample(ii_s)
+          ii_s <- which(strata == s); perm[ii_s] <- if(length(ii_s)>1L) ii_s[sample.int(length(ii_s))] else ii_s
         }
       }
+      stopifnot(!anyDuplicated(perm), all(perm>0L), is.null(strata) || all(strata[perm]==strata))
       yp <- dm[cbind(perm[ii], perm[jj])]
       null[b] <- mean(yp[far]) - mean(yp[close])
     }
-    list(contrast = obs, p = (1 + sum(null >= obs)) / (nperm + 1),
+    list(contrast = obs, SES = if(sd(null)>0) (obs-mean(null))/sd(null) else NA_real_, p = (1 + sum(null >= obs)) / (nperm + 1),
          null_mean = mean(null), null_sd = sd(null))
   }
   dominant_source <- function(mat, meta) {
@@ -1156,6 +1170,10 @@ if (REBUILD_ASV) {
   }
 
   cache <- load_mapped_cache("16S")
+  stopifnot(ncol(cache$mat)==4012L, !anyNA(cache$meta$SampleID),
+            !anyDuplicated(cache$meta$SampleID), !anyDuplicated(cache$ids),
+            identical(norm_id(colnames(cache$mat)),cache$meta$SampleID))
+  candidates <- list()
   NPERM_MAIN <- 9999L; NPERM_STRAT <- 999L; NPERM_MRM <- 1999L
   NPERM_CF <- 999L; NPERM_SENS <- 999L
   ALL_REGIONS <- c("V3_V4", "V4", "V5_V6", "V5_V7")
@@ -1167,12 +1185,14 @@ if (REBUILD_ASV) {
     rs <- region_subset(cache, reg)
     sel <- select_candidates(rs$mat, rs$meta)
     if (length(sel$ids) < 10L) next
+    candidates[[reg]] <- sel$ids
     db <- dist_block(sel$mat, sel$meta)
     dp <- phylo_dist(ASV_TREE, sel$ids)
     strata <- prevalence_strata(db$prev, 5L)
     for (mi in seq_along(c(J = "dj", B = "db"))) {
       metric <- names(c(J = "dj", B = "db"))[mi]
       d <- db[[c(J = "dj", B = "db")[mi]]]
+      set.seed(20261101L + 100L * ri + mi)
       m_std <- mantel_ecodist(d, dp, NPERM_MAIN)
       m_ses <- mantel_fast(d, dp, nperm = 999L,
                            seed = 20261141L + 100L * ri + mi)
@@ -1198,7 +1218,7 @@ if (REBUILD_ASV) {
                            seed = 20261161L + 100L * ri + mi)
       cf_rows[[length(cf_rows) + 1L]] <- data.table(
         dataset = "16S", region = reg, metric = metric,
-        n_bins = length(sel$ids), contrast = cf$contrast, p = cf$p,
+        n_bins = length(sel$ids), contrast = cf$contrast, SES = cf$SES, p = cf$p,
         null_mean = cf$null_mean, null_sd = cf$null_sd)
     }
   }
@@ -1236,6 +1256,7 @@ if (REBUILD_ASV) {
     ma <- as.matrix(dA[[c(J = "dj", B = "db")[metric]]])
     mb <- as.matrix(dB[[c(J = "dj", B = "db")[metric]]])
     d <- as.dist((ma + mb) / 2); attr(d, "Labels") <- ids
+    set.seed(20261201L + match(metric,c("J","B")))
     ms <- mantel_ecodist(d, dp, NPERM_MAIN)
     t2_mantel[[metric]] <- data.table(
       dataset = "16S", region_a = "V4", region_b = "V5_V7", metric = metric,
@@ -1256,7 +1277,7 @@ if (REBUILD_ASV) {
                          seed = 20261221L)
     t2_cf[[metric]] <- data.table(
       dataset = "16S", region_a = "V4", region_b = "V5_V7", metric = metric,
-      n_bins = length(ids), contrast = cf$contrast, p = cf$p,
+      n_bins = length(ids), contrast = cf$contrast, SES = cf$SES, p = cf$p,
       null_mean = cf$null_mean, null_sd = cf$null_sd)
     for (agg in c("min", "max")) {
       mm <- if (agg == "min") pmin(ma, mb) else pmax(ma, mb)
@@ -1276,6 +1297,7 @@ if (REBUILD_ASV) {
     dB10 <- dist_block(matB0[pass10, , drop = FALSE], B$meta)
     dp10 <- phylo_dist(ASV_TREE, ids10)
     for (metric in c("J", "B")) {
+      set.seed(20261231L+match(metric,c("J","B")))
       ma <- as.matrix(dA10[[c(J = "dj", B = "db")[metric]]])
       mb <- as.matrix(dB10[[c(J = "dj", B = "db")[metric]]])
       dd <- as.dist((ma + mb) / 2); attr(dd, "Labels") <- ids10
@@ -1286,6 +1308,7 @@ if (REBUILD_ASV) {
         r = sg$r, p = sg$p)
     }
   }
+  candidates$shared <- ids; candidates$within_min10 <- rownames(A$mat)[shared][pass10]
   track2_mantel <- rbindlist(t2_mantel)
   track2_mrm <- rbindlist(t2_mrm)
   track2_cf <- rbindlist(t2_cf)
@@ -1304,12 +1327,12 @@ if (REBUILD_ASV) {
       sel <- select_candidates(rs$mat, rs$meta)
       db <- dist_block(sel$mat, sel$meta)
       dom <- dominant_source(sel$mat, rs$meta)
-      strata <- interaction(dom, prevalence_strata(db$prev, 5))
+      strata <- interaction(dom, prevalence_strata(db$prev, 5), drop=TRUE)
       dlist <- list(J = db$dj, B = db$db); dp <- phylo_dist(ASV_TREE, sel$ids)
       n_bins <- length(sel$ids)
     } else {
       dom <- dominant_source(matAB0[pass, , drop = FALSE], metaAB)
-      strata <- interaction(dom, prevalence_strata(prev_total, 5))
+      strata <- interaction(dom, prevalence_strata(prev_total, 5), drop=TRUE)
       paired <- function(x, y) as.dist((as.matrix(x) + as.matrix(y)) / 2)
       dJ <- paired(dA$dj, dB$dj); dB_ <- paired(dA$db, dB$db)
       attr(dJ, "Labels") <- ids; attr(dB_, "Labels") <- ids
@@ -1339,7 +1362,8 @@ if (REBUILD_ASV) {
 
   dir.create(file.path(int_dir(CHAPTER), "asv_beta_phylo"),
              recursive = TRUE, showWarnings = FALSE)
-  saveRDS(list(track1_mantel = track1_mantel, track1_mrm = track1_mrm,
+  fwrite(rbindlist(lapply(names(candidates),function(n)data.table(analysis=n,id=candidates[[n]]))),file.path(int_dir(CHAPTER),"candidate_bins.tsv"),sep="\t")
+  saveRDS(list(candidates=candidates, input_hash=asv_hash, track1_mantel = track1_mantel, track1_mrm = track1_mrm,
                track1_cf = track1_cf, track2_mantel = track2_mantel,
                track2_mrm = track2_mrm, track2_cf = track2_cf,
                track2_sens = track2_sens,
@@ -1354,8 +1378,9 @@ if (REBUILD_ASV) {
 # Read the archived server outputs, or the freshly rebuilt cache.
 # 读取服务器存档结果或本地重建缓存。
 asv_cache <- file.path(rds_dir(CHAPTER), "asv_beta_phylo.rds")
-if (file.exists(asv_cache)) {
+if (file.exists(asv_cache) && identical(readRDS(asv_cache)$input_hash,asv_hash)) {
   A2 <- readRDS(asv_cache)
+  fwrite(rbindlist(lapply(names(A2$candidates),function(n)data.table(analysis=n,id=A2$candidates[[n]]))),file.path(int_dir(CHAPTER),"candidate_bins.tsv"),sep="\t")
   t1m <- A2$track1_mantel; t1c <- A2$track1_cf
   t2m <- A2$track2_mantel; t2c <- A2$track2_cf; t2s <- A2$track2_sens
   null_res <- A2$null_res; null_draws <- A2$null_draws
@@ -1364,6 +1389,8 @@ if (file.exists(asv_cache)) {
   t2r <- A2$track2_mrm[A2$track2_mrm$term == "dp" &
                        A2$track2_mrm$model == "primary"]
 } else {
+  stopifnot(identical(readLines(file.path(ASV_ROOT,"input_hash.txt")),asv_hash))
+  file.copy(file.path(ASV_ROOT,"candidate_bins.tsv"),file.path(int_dir(CHAPTER),"candidate_bins.tsv"),overwrite=TRUE)
   t1m <- fread(file.path(ASV_TAB, "track1_16s_mantel.tsv"))
   t1r <- fread(file.path(ASV_TAB, "track1_16s_mrm.tsv"))
   t1c <- fread(file.path(ASV_TAB, "track1_16s_close_far.tsv"))
@@ -1491,6 +1518,9 @@ src <- rbind(
            metric = as.character(metric), value = r, low = NA_real_,
            high = NA_real_, p = p, n = n_bins,
            scenario = as.character(scenario))])
+src[,p_structured := NA_real_]
+src[panel=="A",p_structured := null_res$p_source_stratified[match(paste(unit,metric),paste(null_res$unit,null_res$metric))]]
+stopifnot(!anyNA(src[panel=="A"]$p_structured))
 write_int(src, CHAPTER, "Fig_ASV_beta_phylo_source_data")
 
 # ---- main table ----

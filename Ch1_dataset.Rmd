@@ -84,7 +84,7 @@ stats_row <- function(d, ds_label, region_label) {
     papers                 = uniqueN(d$Cite),
     countries              = n_distinct_nonmissing(d$Country),
     host_genera            = uniqueN(d$Genus[!is.na(d$Genus) & d$Genus != ""]),
-    host_species           = uniqueN(d$species[!is.na(d$species) & d$species != ""]),
+    host_species           = uniqueN(d$Host_species, na.rm=TRUE),
     qualified_host_genera  = q,
     seed                   = sum(d$extract == "Seed", na.rm = TRUE),
     germinating            = sum(d$extract == "Germinating", na.rm = TRUE),
@@ -272,7 +272,7 @@ cc <- md[Country != "Unknown",
 write_int(cc, CHAPTER, "country_counts")
 
 # extract x sterilization x region (design heatmaps)
-dz <- md[, .(samples = .N, species = uniqueN(species)),
+dz <- md[, .(samples = .N, species = uniqueN(Host_species, na.rm=TRUE)),
          by = .(Region, extract, IF_SD)]
 write_int(dz, CHAPTER, "extract_sterilization_region_counts")
 
@@ -569,21 +569,14 @@ suppressMessages({
 
 tree_species <- read.tree(host_tree_path("plant_species_tree_all.nwk"))
 
-# one randomly chosen species per host genus (fixed seed for reproducibility).
-# Genera with fewer than 3 samples (16S + ITS combined) are pruned from the tree.
-# Only species whose name belongs to the genus are eligible; "Rorripa" is a
-# spelling variant of Rorippa. Leucospermum has species Scabiosa_lucida in the
-# metadata (family conflict) and therefore has no valid representative.
-spp <- unique(md[!is.na(Genus) & Genus != "", .(Genus, species)])
-spp[, sp_genus := sub("_.*$", "", species)]
-spp[sp_genus == "Rorripa", sp_genus := "Rorippa"]
-spp <- spp[sp_genus == Genus]
-
+# Fixed representatives retain the original seeded draw, plus Scabiosa.
+pick <- fread(host_tree_path("genus_representatives.tsv"))
+stopifnot(!anyDuplicated(pick$Genus),all(pick$species %in% tree_species$tip.label),
+          all(paste(pick$Genus,pick$species) %in% paste(md$Genus,md$species)))
 genus_n      <- md[!is.na(Genus) & Genus != "", .(n_samples = .N), by = Genus]
 few_samples  <- genus_n[n_samples < 3, Genus]
 
-set.seed(20261119)
-pick <- spp[, .SD[sample.int(.N, 1)], by = Genus]
+stopifnot(setequal(pick$Genus,genus_n[n_samples>=3,Genus]))
 pick <- pick[Genus %in% genus_n[n_samples >= 3, Genus]]
 
 excluded <- data.table(
@@ -629,7 +622,9 @@ written    <- read.tree(nwk)
 gen_order  <- sub("_[0-9]+$", "", written$tip.label)
 stopifnot(identical(gen_order, tip$Genus))
 ord_lev    <- unique(tip$Order)
-ORD_COL    <- setNames(pal_multi(length(ord_lev)), ord_lev)
+oc0 <- fread(host_tree_path("baseline_colors.tsv"))
+ORD_COL <- c(setNames(oc0$colour,oc0$Order),Dipsacales=PAL_MULTI[25])[ord_lev]
+stopifnot(!anyNA(ORD_COL),!anyDuplicated(ORD_COL))
 
 # export the Order -> colour mapping in tree-tip (phylogenetic) order
 ord_col_tab <- data.table(Order = ord_lev,
@@ -686,17 +681,15 @@ writeLines(bar_txt, bar_file)
 
 writeLines(c(
   "Host genus tree (Chapter 1)",
-  "- host_genus_tree.nwk: species tree pruned to one randomly chosen species",
-  "  per host genus (set.seed(20261119)); tip labels = Genus_n_sources.",
+  "- host_genus_tree.nwk: species tree pruned to one fixed representative taxon",
+  "  per host genus (genus_representatives.tsv); tip labels = Genus_n_sources.",
   "- Genera with fewer than 3 samples (16S + ITS combined) are pruned.",
   "- Host_order.txt: iTOL DATASET_COLORSTRIP, colour ring by host Order.",
   "- host_order_colors.tsv: Order -> colour mapping in phylogenetic order.",
   "- log2_samples.txt: iTOL DATASET_SIMPLEBAR, log2(number of samples).",
   "- host_genus_tree_tips.tsv: representative species, Order/Family and counts.",
   "- excluded_genera.tsv: genera excluded because they have fewer than 3",
-  "  samples, or because no species name belongs to the genus.",
-  "  Leucospermum is coded with species Scabiosa_lucida (Proteaceae vs",
-  "  Caprifoliaceae conflict), so it cannot be placed reliably."
+  "  samples."
 ), file.path(td, "README.txt"))
 
 cat(sprintf("genus tree: %d tips, %d orders; excluded %d genera (<3 samples: %d; no valid species: %d)\n",
@@ -736,7 +729,17 @@ p <- p0 +
             size = 2.4, colour = "black", inherit.aes = FALSE)
 
 # Tree panel without the legend / 树图主体，图例单独输出
-save_fig(p, CHAPTER, "Fig_1_host_genus_tree", 320, 320)
+# Calibrate the time bar in the final square polar panel, in Myr.
+built <- ggplot_build(p)
+xy <- built$layout$coord$transform(data.frame(x=c(0,100),y=c(1,1)), built$layout$panel_params[[1]])
+bar_width <- sqrt(diff(xy$x)^2 + diff(xy$y)^2)
+stopifnot(is.finite(bar_width),bar_width>0,bar_width<0.2)
+tree_grob <- ggplotGrob(p)
+panel_id <- which(tree_grob$layout$name=="panel")
+tree_grob$grobs[[panel_id]] <- grid::grobTree(tree_grob$grobs[[panel_id]],
+    grid::segmentsGrob(x0=0.06,x1=0.06+bar_width,y0=.08,y1=.08,gp=grid::gpar(lwd=1.5)),
+    grid::textGrob("100 Myr",x=.06+bar_width/2,y=.098,gp=grid::gpar(fontsize=10)))
+save_fig(tree_grob, CHAPTER, "Fig_1_host_genus_tree", 320, 320)
 embed_fig(CHAPTER, "Fig_1_host_genus_tree")
 
 # Legend is exported separately with the shared helper / 图例单独导出

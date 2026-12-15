@@ -34,3 +34,7 @@ data/
 
 `MANIFEST.tsv` lists every file with size and SHA256. Files not listed are not
 used by the pipeline.
+
+## Host fields in v2.0.2
+
+The original 18-column schema is preserved. The species field holds the analytical host taxon. Host_species is derived during import for species counts only. The four Brassica oleracea varieties remain distinct for analysis. Foeniculum vulgare and Nothofagus obliqua retain the genus-level TimeTree keys available in the source tree. Changes are recorded in metadata/host_taxonomy_corrections.tsv, and plant_tree/genus_representatives.tsv freezes the displayed representatives.

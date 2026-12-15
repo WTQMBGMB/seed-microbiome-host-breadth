@@ -32,4 +32,4 @@ tidyr	1.3.2
 vegan	2.7-2
 BiocManager	1.30.25
 ggnewscale	0.5.1
-nortest	1.0.4
+parallelDist	0.2.7

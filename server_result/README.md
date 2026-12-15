@@ -1,11 +1,12 @@
 # Archived server results / 服务器结果存档
 
-Download the inputs from Zenodo by running `python scripts/tools/download_data.py`
-from the repository root. The archive restores `data/` and `server_result/`.
-/ 在仓库根目录运行下载脚本，解压恢复输入数据和服务器存档。
+This directory is read-only. The default run copies the required files into
+`result/` and skips the corresponding computation. Missing files stop the run
+with a pointer to `scripts/server/`. `MANIFEST.tsv` records the source, size,
+SHA256, generating step and parameters.
 
-The default analysis copies required archived results into `result/`.
-See `MANIFEST.tsv` for file size, SHA-256, and provenance.
+本目录只读。默认运行把所需文件复制到 `result/` 并跳过对应计算；缺失时停止并
+指向 `scripts/server/`。`MANIFEST.tsv` 记录来源、大小、SHA256、生成步骤与参数。
 
 ## Contents / 内容
 
@@ -24,16 +25,6 @@ See `MANIFEST.tsv` for file size, SHA-256, and provenance.
 | `ch4/server_raw/` | build logs and raw phylosig/D tables | provenance |
 | `ch4/itol_annotation/` | iTOL annotation for Fig4A | manuscript assembly |
 
-## Policy / 规则
+## Archived results
 
-- Do not write here from the pipeline.
-- Do not edit archived files; regenerate only via `scripts/server/` and update
-  `MANIFEST.tsv`.
-- `host_overview_tree.pdf` is the only result image that cannot be regenerated
-  from raw data; it is kept as a manual asset and marked in the manifest.
-- Fig4A is rendered in iTOL, not by the pipeline; only its annotation and
-  statistics are archived.
-
-- 流程不写入本目录；不直接编辑存档文件。
-- `host_overview_tree.pdf` 是唯一无法由原始数据重建的结果图片，作为手工资产保留。
-- Fig4A 在 iTOL 中渲染，此处仅存档注释与统计表。
+The pipeline reads these files as inputs. Version 2.0.2 provides a 112-genus overview tree and recomputed Figure S6 results. See the repository README for rebuild options. Figure 4A uses iTOL annotations.

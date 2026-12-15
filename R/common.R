@@ -67,6 +67,9 @@ read_meta <- function(ds) {
     PlatformN  = normalize_platform(Platform),
     CountryRaw = Country
   )]
+  # species is the analytical taxon; collapse varieties only for species counts.
+  m[, Host_species := sub("^Brassica_oleracea_var[.]?_.*$", "Brassica_oleracea", species)]
+  stopifnot(!anyDuplicated(m$SampleID), !anyNA(m$Host_species))
   m[, Country := fix_country(Country)]
   m[, extract := trimws(extract)]
   m[]
