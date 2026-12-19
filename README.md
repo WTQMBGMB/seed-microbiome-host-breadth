@@ -9,14 +9,14 @@ The manuscript figures include separately assembled panels and iTOL exports.
 本仓库从 filtered ASV 表、metadata、功能预测结果与服务器存档出发，重建 v2
 下游分析。默认运行生成下游分析图表，使用归档的服务器运算结果。稿件主图包含单独拼版与 iTOL 导出。
 
-Companion processed dataset (version 2.0.2): pending publication.
+Companion processed dataset (version 2.0.2): [10.5281/zenodo.25276875](https://doi.org/10.5281/zenodo.25276875).
 
 ## 1. Quick start / 快速开始
 
 1. Install R 4.5.2 and packages listed in `environment/required_packages.tsv`
    (see `environment/README.md`).
 2. Run `python scripts/tools/download_data.py` from the repository root.
-   The script downloads and checks the input archive listed in
+   The script downloads and checks the four input archives listed in
    `manifests/data_download.tsv` and extracts `data/` and `server_result/`.
 3. Run the whole pipeline:
 
@@ -40,7 +40,7 @@ python scripts/tools/compare_results.py --ref <reference_result> --new result
 ```
 
 1. 安装 R 4.5.2 与 `environment/required_packages.tsv` 中的包。
-2. 在仓库根目录运行 `python scripts/tools/download_data.py`，下载并校验归档，
+2. 在仓库根目录运行 `python scripts/tools/download_data.py`，下载并校验四个输入压缩包，
    解压得到 `data/` 和 `server_result/`。
 3. `Rscript 00_run_all.R` 一次跑完；也可用 `scripts/render_one.R` 分章渲染。
 4. 用两个 Python 脚本检查输出完整性与数值一致性。
@@ -173,6 +173,17 @@ rmarkdown::render("Ch3_phylogeny.Rmd",output_dir="result/html",
 
 The default render validates the mapped-bin input fingerprint before using archived results. Rebuilds read the full merged count matrix, use the original SILVA tree for selected bins, and retain singleton strata during permutation. The bootstrap resamples sample indices. For Figure S6A use p_structured for the stars and p for the conventional Mantel test. The scripts/server directory documents historical server workflows. Use the chapter above for the revised analysis.
 
-## Offline setup
+## Offline setup / 离线使用
 
-If the data archive is already available locally, compare its SHA-256 with the manifest, then extract it from the repository root using `tar -xzf seed-microbiome-inputs-v2.0.2.tar.gz`. The extracted data and server_result directories should sit beside 00_run_all.R.
+If you downloaded the four input archives manually, verify each SHA-256 against the manifest. In the repository root, extract them separately, preserving paths.
+
+```sh
+tar -xzf seed-microbiome-inputs-core-v2.0.2.tar.gz
+tar -xzf seed-microbiome-inputs-functions-v2.0.2.tar.gz
+tar -xzf seed-microbiome-inputs-standard-v2.0.2.tar.gz
+tar -xzf seed-microbiome-inputs-server-v2.0.2.tar.gz
+```
+
+The extracted data and server_result directories should sit beside 00_run_all.R. Extract both reference output ZIPs into a separate shared directory for comparison.
+
+四个输入包可以独立解压。将它们分别解压至同一仓库根目录，保留目录结构。将两个输出 ZIP 解压至同一独立目录，作为结果比对的参考。

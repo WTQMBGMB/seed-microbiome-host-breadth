@@ -1,2 +1,5 @@
 archive	url	sha256	notes
-seed-microbiome-inputs-v2.0.2.tar.gz		edfbf34443e4bbeb83b99502aa40b277b5ed69d7a9cb8dcdd6851d46cbd87f6b	Extracts data/ and server_result/ into the repository root
+seed-microbiome-inputs-core-v2.0.2.tar.gz	https://zenodo.org/records/25276875/files/seed-microbiome-inputs-core-v2.0.2.tar.gz?download=1	060cef8fd178b4e965068d004cc8c4e47a7cdae28880d3b645cbb0be3bbd7ddd	Filtered tables, sequences, metadata, taxonomy, host trees, map assets and data documentation
+seed-microbiome-inputs-functions-v2.0.2.tar.gz	https://zenodo.org/records/25276875/files/seed-microbiome-inputs-functions-v2.0.2.tar.gz?download=1	7d45763c0a5b3430e113b81d3847e55d90d9f8e011d47e9e66675b00a090add5	Predicted functions
+seed-microbiome-inputs-standard-v2.0.2.tar.gz	https://zenodo.org/records/25276875/files/seed-microbiome-inputs-standard-v2.0.2.tar.gz?download=1	36185521f389014e6dc8adf555b90bc3575bf5e5964a767f86a256d9ee593b40	Standardized abundance tables
+seed-microbiome-inputs-server-v2.0.2.tar.gz	https://zenodo.org/records/25276875/files/seed-microbiome-inputs-server-v2.0.2.tar.gz?download=1	2fc572ccc3fa50de248604e14c24bbcf61a727cd4260395c2a78a5f8ed6f50bd	Archived server results and their manifest
